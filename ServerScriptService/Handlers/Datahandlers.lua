@@ -164,9 +164,46 @@ function DataHandlers.Init(Network, PlayerData)
 	-- Party.lua pings this once its UI is built. Parties aren't implemented server-side yet, so just accept it.
 	Network.OnFire("PartyLoaded", function() end)
 
-	-- Deck builder open/close pings; nothing to do server-side yet.
-	Network.OnFire("EnterInventory", function() end)
-	Network.OnFire("LeaveInventory", function() end)
+	-- PlayerList watches a StringValue named after the player and reads its children on arrival.
+	local function initStatus(player)
+		local status = player:FindFirstChild(player.Name)
+		if not status then
+			status = Instance.new("StringValue")
+			status.Name = player.Name
+			status.Value = "Roaming"
+		elseif not status:IsA("StringValue") then
+			return
+		end
+		for _, name in ipairs({ "SubPlayer", "OtherPlayer" }) do
+			if not status:FindFirstChild(name) then
+				local field = Instance.new("StringValue")
+				field.Name = name
+				field.Parent = status
+			end
+		end
+		if not status.Parent then
+			status.Parent = player
+		end
+	end
+
+	local Players = game:GetService("Players")
+	Players.PlayerAdded:Connect(initStatus)
+	for _, player in ipairs(Players:GetPlayers()) do
+		initStatus(player)
+	end
+
+	Network.OnFire("EnterInventory", function(player)
+		local status = player:FindFirstChild(player.Name)
+		if status and status:IsA("StringValue") and (status.Value == "Roaming" or status.Value == "") then
+			status.Value = "Inventory"
+		end
+	end)
+	Network.OnFire("LeaveInventory", function(player)
+		local status = player:FindFirstChild(player.Name)
+		if status and status:IsA("StringValue") and status.Value == "Inventory" then
+			status.Value = "Roaming"
+		end
+	end)
 end
 
 return DataHandlers
